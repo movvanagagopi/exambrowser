@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "8080:3000"
+    environment:
+      - NODE_ENV=production
+    restart: always
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=codeguard
+      - POSTGRES_PASSWORD=secure_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  judge0:
+    image: judge0/judge0:latest
+    ports:
+      - "2358:2358"
+    # Judge0 requires redis and postgres, usually configured via their official compose
+
+volumes:
+  pgdata:

@@ -1,0 +1,6 @@
+{
+  "name": "VIGNAN EXAM BROWSER (VEB)",
+  "description": "A high-security, AI-powered examination platform for MCQ and coding exams, featuring automated evaluation, anti-cheat monitoring, and professional dashboards for students and faculty.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["ai_enhanced", "secure_exam"]
+}

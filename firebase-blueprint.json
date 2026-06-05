@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user roles and departmental info",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "FACULTY", "STUDENT"] },
+        "department": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Exam": {
+      "title": "Examination",
+      "description": "Metadata for an exam session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "duration": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "type": { "type": "string", "enum": ["MCQ", "CODING", "MIXED"] },
+        "status": { "type": "string", "enum": ["DRAFT", "PUBLISHED", "ONGOING", "COMPLETED"] }
+      },
+      "required": ["title", "startTime", "endTime", "createdBy", "type", "status"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profile records"
+    },
+    "exams/{examId}": {
+      "schema": "Exam",
+      "description": "Exam definitions"
+    },
+    "exams/{examId}/questions/{questionId}": {
+      "schema": "object",
+      "description": "Individual questions within an exam"
+    },
+    "exams/{examId}/submissions/{submissionId}": {
+      "schema": "object",
+      "description": "Student exam attempts"
+    },
+    "exams/{examId}/security_logs/{logId}": {
+      "schema": "object",
+      "description": "Anti-cheat violation logs"
+    }
+  }
+}

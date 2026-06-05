@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Role Checks (Requires get() which has cost, but necessary for RBAC)
+    function getUserData(uid) { return get(/databases/$(database)/documents/users/$(uid)).data; }
+    function hasRole(role) { return isSignedIn() && getUserData(request.auth.uid).role == role; }
+    function isAdmin() { return hasRole('ADMIN'); }
+    function isFaculty() { return hasRole('FACULTY'); }
+    function isStudent() { return hasRole('STUDENT'); }
+
+    // --- Validations ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 256 &&
+             data.role in ['STUDENT', 'FACULTY', 'ADMIN'];
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['title', 'startTime', 'endTime', 'createdBy', 'type', 'status']) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.createdBy == request.auth.uid &&
+             data.status in ['DRAFT', 'PUBLISHED', 'ONGOING', 'COMPLETED'];
+    }
+
+    // --- Match Blocks ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin() || isFaculty());
+      allow list: if isAdmin() || isFaculty();
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming()) && incoming().role == 'STUDENT'; 
+      allow update: if isSignedIn() && isOwner(userId) && (
+        // Allow updates to display name but NOT role
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department']) &&
+        incoming().role == existing().role
+      ) || isAdmin();
+    }
+
+    match /exams/{examId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isFaculty() && isValidExam(incoming());
+      allow update: if (isFaculty() && existing().createdBy == request.auth.uid && isValidExam(incoming())) || isAdmin();
+      allow delete: if isAdmin() || (isFaculty() && existing().createdBy == request.auth.uid && existing().status == 'DRAFT');
+
+      match /questions/{questionId} {
+        allow read: if isSignedIn(); // In production, restrict to when exam is ongoing
+        allow write: if isFaculty() && get(/databases/$(database)/documents/exams/$(examId)).data.createdBy == request.auth.uid;
+      }
+
+      match /submissions/{submissionId} {
+        allow read: if isSignedIn() && (resource.data.studentId == request.auth.uid || isFaculty() || isAdmin());
+        allow create: if isStudent() && 
+          incoming().studentId == request.auth.uid &&
+          get(/databases/$(database)/documents/exams/$(examId)).data.status == 'ONGOING';
+        allow update: if (isStudent() && 
+          existing().studentId == request.auth.uid &&
+          incoming().studentId == existing().studentId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['code', 'submittedAt', 'status', 'violations']))
+          || isFaculty() || isAdmin();
+      }
+
+      match /security_logs/{logId} {
+        allow read: if isFaculty() || isAdmin() || (isStudent() && resource.data.studentId == request.auth.uid);
+        allow create: if isStudent() && incoming().studentId == request.auth.uid;
+      }
+    }
+  }
+}
